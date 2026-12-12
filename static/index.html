@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Music">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Music</title>
+<style>
+  :root {
+    --bg: #121212; --panel: #1c1c1e; --panel2: #2a2a2d; --text: #f2f2f2; --muted: #a0a0a6;
+    --accent: #f2b33d; --size: 170px; --bar-h: 118px;
+    --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  svg { width: 24px; height: 24px; fill: currentColor; display: block; }
+
+  /* ---------- header ---------- */
+  header { position: sticky; top: 0; z-index: 5; background: rgba(18,18,18,.94);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    padding: calc(var(--safe-t) + 10px) 14px 10px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  h1 { font-size: 26px; margin: 0; flex: 1; letter-spacing: -.3px; }
+  .count { color: var(--muted); font-size: 13px; }
+  .iconbtn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--muted); }
+  .iconbtn:active { background: var(--panel2); }
+  .search { margin-top: 10px; display: flex; gap: 8px; }
+  .search input { flex: 1; min-width: 0; background: var(--panel); border: 0; color: var(--text);
+    border-radius: 10px; padding: 10px 12px; font-size: 16px; outline: none; }
+  .search select { background: var(--panel); color: var(--text); border: 0; border-radius: 10px; padding: 0 10px; font-size: 14px; }
+  .sizer { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .sizer input { flex: 1; accent-color: var(--accent); }
+
+  /* ---------- grid ---------- */
+  main { padding: 6px 14px calc(var(--bar-h) + var(--safe-b) + 24px); }
+  .letter { grid-column: 1 / -1; font-weight: 700; color: var(--accent); margin: 14px 0 0; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size), 1fr)); gap: 18px 14px; }
+  .card { text-align: left; padding: 0; min-width: 0; }
+  .card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--panel);
+    display: block; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .card:active img { transform: scale(.97); }
+  .t { font-weight: 600; margin-top: 7px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .a { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { grid-column: 1 / -1; color: var(--muted); text-align: center; padding: 60px 0; }
+
+  /* ---------- now-playing bar ---------- */
+  .bar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + var(--safe-b)); min-height: var(--bar-h);
+    background: var(--panel2); border-radius: 14px; display: flex; flex-direction: column; justify-content: center;
+    padding: 8px 8px; z-index: 12; box-shadow: 0 8px 30px rgba(0,0,0,.5); overflow: hidden; }
+  .bar .bar-eq { display: none; border-top: 1px solid #3a3a3e; margin-top: 8px; }
+  .bar.eq-open .bar-eq { display: block; }
+  .bar .bar-eq .eq { background: none; padding: 2px 6px 6px; }
+  .eqbtn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; color: var(--muted); flex: none; }
+  .eqbtn[aria-expanded="true"] { color: #111; background: var(--accent); }
+  .eqbtn svg { width: 22px; height: 22px; }
+  body.np-open .bar { display: none; }
+  .bar .line { display: flex; align-items: center; gap: 10px; }
+  .bar .vol { display: flex; align-items: center; gap: 8px; padding: 4px 6px 0 4px; color: var(--muted);
+    font-size: 13px; font-variant-numeric: tabular-nums; }
+  .bar .vol input { flex: 1; accent-color: var(--accent); height: 30px; }
+  .bar .vol .mute { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; }
+  .bar .vol .mute.on { color: #e5534b; }
+  .bar .vol span { width: 28px; text-align: right; }
+  @media (min-width: 900px) {
+    :root { --bar-h: 76px; }
+    .bar { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 16px; }
+    .bar .line { flex: 1; min-width: 0; }
+    .bar .vol { width: 380px; padding: 0; }
+    .bar .bar-eq { flex-basis: 100%; }
+    .bar .bar-eq .eq { max-width: 560px; margin-left: auto; }
+  }
+  .bar img { width: 54px; height: 54px; border-radius: 6px; object-fit: cover; background: var(--panel); }
+  .bar .info { flex: 1; min-width: 0; text-align: left; }
+  .bar .prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; }
+  .bar .ctrl { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 22px; }
+  .bar .ctrl svg { width: 28px; height: 28px; }
+
+  /* ---------- sheets (album, now playing) ---------- */
+  .sheet { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto;
+    transform: translateY(100%); transition: transform .28s ease; padding-bottom: calc(var(--bar-h) + 40px + var(--safe-b)); }
+  #npSheet { padding-bottom: calc(30px + var(--safe-b)); }
+  .sheet.open { transform: none; }
+  .sheet .top { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: calc(var(--safe-t) + 8px) 10px 6px; background: rgba(18,18,18,.94); z-index: 2; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 18px; }
+  .hero { width: min(78vw, 420px); aspect-ratio: 1; display: block; margin: 8px auto 16px; border-radius: 10px;
+    object-fit: cover; box-shadow: 0 12px 40px rgba(0,0,0,.6); background: var(--panel); }
+  .big-t { font-size: 22px; font-weight: 700; text-align: center; }
+  .big-a { color: var(--accent); text-align: center; margin-top: 4px; }
+  .playall { display: flex; gap: 8px; justify-content: center; margin: 18px 0 10px; }
+  .pill { background: var(--accent); color: #111; font-weight: 700; padding: 12px 26px; border-radius: 26px;
+    display: flex; align-items: center; gap: 8px; }
+  .pill svg { width: 20px; height: 20px; }
+  ol.tracks { list-style: none; padding: 0; margin: 10px 0 0; }
+  ol.tracks li button { width: 100%; display: flex; gap: 14px; align-items: center; padding: 12px 4px; text-align: left;
+    border-bottom: 1px solid #262629; }
+  ol.tracks .n { color: var(--muted); width: 24px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+  ol.tracks .tt { flex: 1; min-width: 0; }
+  ol.tracks .ta { color: var(--muted); font-size: 13px; }
+  ol.tracks li.current .tt { color: var(--accent); font-weight: 600; }
+
+  .np-controls { display: flex; justify-content: center; align-items: center; gap: 26px; margin: 18px 0; }
+  .np-controls .play { width: 72px; height: 72px; border-radius: 36px; background: var(--text); color: #111;
+    display: grid; place-items: center; }
+  .np-controls .play svg { width: 36px; height: 36px; }
+  .np-controls .skip svg { width: 38px; height: 38px; }
+  .slider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .slider input { flex: 1; accent-color: var(--accent); height: 28px; }
+  .section { margin-top: 26px; font-weight: 700; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .6px; }
+  .menu { display: grid; gap: 10px; margin-top: 18px; }
+  .menu button { background: var(--panel); padding: 14px; border-radius: 12px; text-align: left; }
+  .menu small { display: block; color: var(--muted); margin-top: 2px; }
+  .toast { position: fixed; left: 50%; bottom: calc(var(--bar-h) + 24px + var(--safe-b)); transform: translateX(-50%);
+    background: #333; padding: 10px 16px; border-radius: 20px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  /* ---------- indexing ---------- */
+  .idx { display: none; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(242,179,61,.14); color: var(--accent); font-size: 14px; }
+  .idx.on { display: flex; }
+  .spin { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #reindex[disabled] { opacity: .5; }
+
+  /* ---------- equalizer ---------- */
+  .eq { background: var(--panel); border-radius: 12px; padding: 14px; }
+  .eq-row { display: grid; grid-template-columns: 62px 1fr 34px; align-items: center; gap: 10px; margin-top: 10px; }
+  .eq-row input { width: 100%; accent-color: var(--accent); height: 30px; }
+  .eq-row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .eq-scale { display: grid; grid-template-columns: 62px 1fr 34px; gap: 10px; color: var(--muted); font-size: 11px; }
+  .eq-scale span { display: flex; justify-content: space-between; }
+  .switch { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; width: 100%; padding: 0; text-align: left; }
+  .switch .knob { width: 50px; height: 30px; border-radius: 15px; background: #48484c; position: relative; transition: background .2s; flex: none; }
+  .switch .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px;
+    background: #fff; transition: transform .2s; }
+  .switch[aria-checked="true"] .knob { background: var(--accent); }
+  .switch[aria-checked="true"] .knob::after { transform: translateX(20px); }
+  .eq .reset { margin-top: 14px; color: var(--accent); font-size: 14px; padding: 4px 0; }
+  @media (min-width: 900px) { :root { --size: 200px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="row">
+    <h1>Music</h1>
+    <span class="count" id="count"></span>
+    <button class="iconbtn" id="menuBtn" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+    </button>
+  </div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search albums or artists" autocomplete="off">
+    <select id="sort" aria-label="Sort">
+      <option value="title">Albums</option>
+      <option value="artist">Artists</option>
+    </select>
+  </div>
+  <div class="sizer">
+    <svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
+    <input id="size" type="range" min="100" max="340" step="10" aria-label="Cover size">
+    <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/></svg>
+  </div>
+  <div class="idx" id="idx"><span class="spin"></span><span>Music library is being indexed… The list will refresh by itself.</span></div>
+</header>
+
+<main><div class="grid" id="grid"><div class="empty">Loading library…</div></div></main>
+
+<div class="bar" id="bar">
+  <div class="line">
+    <button id="barOpen" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:0">
+      <img id="barArt" alt="" src="placeholder.svg">
+      <div class="info"><div class="t" id="barTitle">Nothing playing</div><div class="a" id="barArtist"></div></div>
+    </button>
+    <button class="ctrl" data-act="previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+    <button class="ctrl" data-act="toggle" aria-label="Play / pause"><svg class="pp" viewBox="0 0 24 24"></svg></button>
+    <button class="ctrl" data-act="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm10-12v12h2V6h-2z"/></svg></button>
+  </div>
+  <div class="vol">
+    <button class="mute" id="barMute" aria-label="Mute"><svg class="spk" viewBox="0 0 24 24"></svg></button>
+    <input id="barVol" class="volin" type="range" min="0" max="100" aria-label="Volume">
+    <span class="voltxt"></span>
+    <button class="eqbtn" id="barEqBtn" aria-label="Equalizer" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M5 3h2v6h2v2H3V9h2zm0 10h2v8H5zm6-10h2v10h2v2H9v-2h2zm0 14h2v4h-2zm6-14h2v2h2v2h-6V5h2zm0 6h2v12h-2z"/></svg>
+    </button>
+  </div>
+  <div class="bar-eq"><!--EQ--></div>
+  <div class="prog" id="barProg"></div>
+</div>
+
+<!-- album sheet -->
+<section class="sheet" id="albumSheet" aria-modal="true">
+  <div class="top">
+    <button class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7.4 8.6L12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+  </div>
+  <div class="wrap">
+    <img class="hero" id="alArt" alt="">
+    <div class="big-t" id="alTitle"></div>
+    <div class="big-a" id="alArtist"></div>
+    <div class="playall"><button class="pill" id="alPlay"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Play album</button></div>
+    <ol class="tracks" id="alTracks"></ol>
+  </div>
+</section>
+
+<!-- now playing -->
+<section class="sheet" id="npSheet" aria-modal="true">
+  <div class="top">
+    <button class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7.4 8.6L12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+    <span class="count" id="npRoom"></span>
+    <span style="width:40px"></span>
+  </div>
+  <div class="wrap">
+    <img class="hero" id="npArt" alt="">
+    <div class="big-t" id="npTitle"></div>
+    <div class="big-a" id="npArtist"></div>
+    <div class="count" id="npAlbum" style="text-align:center;margin-top:2px"></div>
+    <div class="slider" style="margin-top:18px"><span id="npPos">0:00</span><input id="npSeek" type="range" min="0" max="100" value="0" aria-label="Position"><span id="npDur">0:00</span></div>
+    <div class="np-controls">
+      <button class="skip" data-act="previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+      <button class="play" data-act="toggle" aria-label="Play / pause"><svg class="pp" viewBox="0 0 24 24"></svg></button>
+      <button class="skip" data-act="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zm10-12v12h2V6h-2z"/></svg></button>
+    </div>
+    <div class="slider">
+      <button class="iconbtn mutebtn" aria-label="Mute"><svg class="spk" viewBox="0 0 24 24"></svg></button>
+      <input class="volin" type="range" min="0" max="100" aria-label="Volume">
+      <span class="voltxt" style="width:26px;text-align:right"></span>
+    </div>
+    <div class="np-eq" style="margin-top:12px"><!--EQ--></div>
+    <div class="section">Queue</div>
+    <ol class="tracks" id="npQueue"></ol>
+  </div>
+</section>
+
+<!-- settings -->
+<section class="sheet" id="menuSheet" aria-modal="true">
+  <div class="top">
+    <button class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7.4 8.6L12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+  </div>
+  <div class="wrap">
+    <div class="big-t" style="text-align:left">Settings</div>
+    <div class="menu">
+      <div style="background:var(--panel);padding:14px;border-radius:12px">Address for your phone
+        <div id="phoneUrl" style="color:var(--accent);font-size:20px;font-weight:700;margin-top:4px;user-select:all">…</div>
+        <small style="display:block;color:var(--muted);margin-top:2px">Open it in Safari or Chrome on a phone connected to the same Wi-Fi.</small>
+      </div>
+      <button id="reindex">Update music library index<small>Do this after adding or retagging albums. The list reloads by itself when Sonos is done.</small></button>
+    </div>
+  </div>
+</section>
+
+<template id="eqTpl">
+  <div class="eq">
+    <div class="eq-row"><span>Bass</span><input class="eqin" data-k="bass" type="range" min="-10" max="10" step="1" aria-label="Bass"><output data-k="bass">0</output></div>
+    <div class="eq-row"><span>Treble</span><input class="eqin" data-k="treble" type="range" min="-10" max="10" step="1" aria-label="Treble"><output data-k="treble">0</output></div>
+    <div class="eq-scale"><span></span><span><i>−10</i><i>0</i><i>+10</i></span><span></span></div>
+    <button class="switch eqloud" role="switch" aria-checked="false">
+      <span>Loudness<small style="display:block;color:var(--muted);font-size:12px;margin-top:2px">Boosts bass and treble at low volume</small></span>
+      <span class="knob"></span>
+    </button>
+    <button class="reset eqreset">Reset to flat (0 / 0)</button>
+  </div>
+</template>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => (s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const art = (u, s = 400) => u ? `art?s=${s}&u=${encodeURIComponent(u)}` : "placeholder.svg";
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const ICON_PLAY = '<path d="M8 5v14l11-7z"/>', ICON_PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
+
+/* ---------- library ---------- */
+let ALBUMS = [];
+const sizeIn = $("#size"), sortIn = $("#sort"), qIn = $("#q");
+sizeIn.value = localStorage.size || (innerWidth < 600 ? 150 : 200);
+sortIn.value = localStorage.sort || "title";
+const applySize = () => { document.documentElement.style.setProperty("--size", sizeIn.value + "px"); localStorage.size = sizeIn.value; };
+applySize();
+sizeIn.oninput = applySize;
+sortIn.onchange = () => { localStorage.sort = sortIn.value; render(); };
+qIn.oninput = () => render();
+
+async function loadAlbums(refresh) {
+  ALBUMS = await api("api/albums" + (refresh ? "?refresh=1" : ""));
+  render();
+}
+function render() {
+  const q = norm(qIn.value.trim()), key = sortIn.value;
+  let list = ALBUMS.filter(a => !q || norm(a.title + " " + a.artist).includes(q));
+  list.sort((a, b) => norm(a[key]).localeCompare(norm(b[key])) || norm(a.title).localeCompare(norm(b.title)));
+  $("#count").textContent = `${list.length} albums`;
+  if (!list.length) { $("#grid").innerHTML = '<div class="empty">No album found.</div>'; return; }
+  let html = "", last = null;
+  for (const a of list) {
+    let l = norm(a[key])[0] || "#"; if (!/[a-z]/.test(l)) l = "#";
+    if (!q && l !== last) { html += `<div class="letter">${l.toUpperCase()}</div>`; last = l; }
+    html += `<button class="card" data-id="${esc(a.id)}"><img loading="lazy" src="${art(a.art)}" alt="">
+      <div class="t">${esc(a.title)}</div><div class="a">${esc(a.artist)}</div></button>`;
+  }
+  $("#grid").innerHTML = html;
+}
+$("#grid").onclick = e => { const c = e.target.closest(".card"); if (c) openAlbum(c.dataset.id); };
+
+/* ---------- sheets ---------- */
+const STACK = [];
+function syncSheets() {
+  document.querySelectorAll(".sheet").forEach(s => {
+    const i = STACK.indexOf("#" + s.id);
+    s.classList.toggle("open", i >= 0); s.style.zIndex = i >= 0 ? String(10 + i) : "";
+  });
+  document.body.classList.toggle("np-open", STACK[STACK.length - 1] === "#npSheet");
+}
+function openSheet(id) {
+  if (STACK[STACK.length - 1] === id) return;
+  const i = STACK.indexOf(id); if (i >= 0) STACK.splice(i, 1);
+  STACK.push(id); $(id).scrollTop = 0; history.pushState({ sheet: id }, ""); syncSheets();
+}
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => history.back());
+addEventListener("popstate", () => { STACK.pop(); syncSheets(); });
+
+let CURRENT_ALBUM = null;
+async function openAlbum(id) {
+  const a = ALBUMS.find(x => x.id === id); CURRENT_ALBUM = a;
+  $("#alArt").src = art(a.art, 800); $("#alTitle").textContent = a.title; $("#alArtist").textContent = a.artist;
+  $("#alTracks").innerHTML = '<li class="count" style="padding:12px 4px">Loading…</li>';
+  openSheet("#albumSheet");
+  const tracks = await api("api/tracks?id=" + encodeURIComponent(id));
+  $("#alTracks").innerHTML = tracks.map((t, i) => `<li data-uri="${esc(t.uri)}"><button data-i="${i}"><span class="n">${i + 1}</span>
+    <span class="tt">${esc(t.title)}${t.artist && t.artist !== a.artist ? `<div class="ta">${esc(t.artist)}</div>` : ""}</span></button></li>`).join("");
+  markCurrent();
+}
+async function playAlbum(track) {
+  if (!CURRENT_ALBUM) return;
+  toast("Starting…");
+  try { await api("api/play", { id: CURRENT_ALBUM.id, track }); setTimeout(poll, 600); toast("▶ " + CURRENT_ALBUM.title); }
+  catch (e) { toast("Could not start playback"); }
+}
+$("#alPlay").onclick = () => playAlbum(0);
+$("#alTracks").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) playAlbum(+b.dataset.i); };
+
+/* ---------- controls ---------- */
+document.querySelectorAll("[data-act]").forEach(b => b.onclick = async e => {
+  e.stopPropagation();
+  const act = b.dataset.act;
+  if (act === "toggle" && STATUS) { STATUS.state = STATUS.state === "PLAYING" ? "PAUSED_PLAYBACK" : "PLAYING"; paint(); }
+  try { await api("api/control", { action: act }); } catch (_) { toast("Command refused"); }
+  setTimeout(poll, 400);
+});
+$("#barOpen").onclick = () => { loadQueue(); loadEq(); openSheet("#npSheet"); };
+let volTimer, volBusyUntil = 0;
+document.querySelectorAll(".volin").forEach(inp => inp.oninput = () => {
+  volBusyUntil = Date.now() + 2500;
+  document.querySelectorAll(".volin").forEach(o => o.value = inp.value);
+  document.querySelectorAll(".voltxt").forEach(o => o.textContent = inp.value);
+  if (STATUS) { STATUS.volume = +inp.value; STATUS.mute = false; paintMute(); }
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => api("api/control", { action: "volume", value: +inp.value }).catch(() => toast("Volume change refused")), 120);
+});
+document.querySelectorAll("#barMute, .mutebtn").forEach(b => b.onclick = async e => {
+  e.stopPropagation();
+  if (STATUS) { STATUS.mute = !STATUS.mute; paintMute(); }
+  await api("api/control", { action: "mute" }).catch(() => {});
+  setTimeout(poll, 300);
+});
+const SPK_ON = '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>';
+const SPK_OFF = '<path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3l2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/>';
+function paintMute() {
+  const m = STATUS && STATUS.mute;
+  document.querySelectorAll("svg.spk").forEach(s => s.innerHTML = m ? SPK_OFF : SPK_ON);
+  document.querySelectorAll("#barMute, .mutebtn").forEach(b => b.classList.toggle("on", !!m));
+}
+let seeking = false;
+$("#npSeek").oninput = e => { seeking = true; $("#npPos").textContent = fmt(+e.target.value); };
+$("#npSeek").onchange = async e => { await api("api/control", { action: "seek", value: +e.target.value }).catch(() => {}); seeking = false; poll(); };
+$("#npQueue").onclick = async e => { const b = e.target.closest("button[data-i]"); if (!b) return;
+  await api("api/control", { action: "queue", value: +b.dataset.i }); setTimeout(poll, 400); };
+
+/* ---------- settings ---------- */
+$("#menuBtn").onclick = () => {
+  openSheet("#menuSheet");
+  api("api/info").then(i => $("#phoneUrl").textContent = i.phone_url).catch(() => {});
+};
+
+/* ---------- indexing ---------- */
+let idxTimer = null, idxSeen = false, idxStart = 0;
+function showIdx(on) { $("#idx").classList.toggle("on", on); $("#reindex").disabled = on; }
+async function watchIndexing() {
+  clearTimeout(idxTimer);
+  let r;
+  try { r = await api("api/indexing"); } catch (_) { idxTimer = setTimeout(watchIndexing, 5000); return; }
+  if (r.updating) idxSeen = true;
+  const waited = Date.now() - idxStart;
+  // Sonos can take a few seconds to report that indexing started: wait until seen (or 20 s).
+  if (r.updating || (!idxSeen && waited < 20000)) { showIdx(true); idxTimer = setTimeout(watchIndexing, 3000); return; }
+  const done = await api("api/indexing?reload=1").catch(() => null);
+  showIdx(false); idxSeen = false;
+  await loadAlbums();
+  if (done && done.albums != null) {
+    const diff = done.albums - done.before;
+    toast(`Library updated: ${done.albums} albums` + (diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""));
+  }
+}
+$("#reindex").onclick = async () => {
+  try { await api("api/reindex", {}); } catch (_) { toast("Sonos refused to start indexing"); return; }
+  idxStart = Date.now(); idxSeen = false; showIdx(true); history.back(); watchIndexing();
+};
+// Indexing already running when the page opens (started from the Sonos app, for example)?
+api("api/indexing").then(r => { if (r.updating) { idxStart = Date.now(); idxSeen = true; showIdx(true); watchIndexing(); } }).catch(() => {});
+
+/* ---------- equalizer (under the volume: bottom bar and Now Playing) ---------- */
+document.querySelectorAll(".bar-eq, .np-eq").forEach(slot => slot.appendChild($("#eqTpl").content.cloneNode(true)));
+let eqTimer, EQ = { bass: 0, treble: 0, loudness: false };
+const sign = v => (v > 0 ? "+" : "") + v;
+function paintEq(e) {
+  EQ = e;
+  document.querySelectorAll(".eqin").forEach(i => i.value = e[i.dataset.k]);
+  document.querySelectorAll(".eq output").forEach(o => o.textContent = sign(e[o.dataset.k]));
+  document.querySelectorAll(".eqloud").forEach(s => s.setAttribute("aria-checked", String(!!e.loudness)));
+}
+async function loadEq() { try { paintEq(await api("api/eq")); } catch (_) {} }
+async function sendEq(body) {
+  try { paintEq(await api("api/eq", body)); } catch (_) { toast("Setting refused"); loadEq(); }
+}
+document.querySelectorAll(".eqin").forEach(inp => inp.oninput = () => {
+  const k = inp.dataset.k, v = +inp.value;
+  paintEq({ ...EQ, [k]: v });
+  clearTimeout(eqTimer); eqTimer = setTimeout(() => sendEq({ [k]: v }), 150);
+});
+document.querySelectorAll(".eqloud").forEach(s => s.onclick = () => {
+  const on = !EQ.loudness; paintEq({ ...EQ, loudness: on }); sendEq({ loudness: on });
+});
+document.querySelectorAll(".eqreset").forEach(b => b.onclick = () => {
+  paintEq({ ...EQ, bass: 0, treble: 0 }); sendEq({ bass: 0, treble: 0 });
+});
+$("#barEqBtn").onclick = e => {
+  e.stopPropagation();
+  const open = !$("#bar").classList.contains("eq-open");
+  $("#bar").classList.toggle("eq-open", open); $("#barEqBtn").setAttribute("aria-expanded", String(open));
+  if (open) loadEq();
+};
+
+/* ---------- playback state ---------- */
+let STATUS = null, QUEUE = [];
+async function poll() {
+  try { STATUS = await api("api/status"); paint(); } catch (_) {}
+}
+function paint() {
+  const s = STATUS; if (!s) return;
+  const playing = s.state === "PLAYING", icon = playing ? ICON_PAUSE : ICON_PLAY;
+  document.querySelectorAll("svg.pp").forEach(x => x.innerHTML = icon);
+  const src = art(s.uri, 200);
+  if ($("#barArt").dataset.u !== s.uri) {
+    $("#barArt").src = src; $("#barArt").dataset.u = s.uri; $("#npArt").src = art(s.uri, 800);
+    if ($("#npSheet").classList.contains("open")) loadQueue();
+  }
+  $("#barTitle").textContent = s.title || "Nothing playing"; $("#barArtist").textContent = s.title ? s.artist : s.room;
+  $("#npTitle").textContent = s.title; $("#npArtist").textContent = s.artist; $("#npAlbum").textContent = s.album;
+  $("#npRoom").textContent = s.room;
+  $("#barProg").style.width = s.duration ? (100 * s.position / s.duration) + "%" : "0";
+  if (!seeking) { $("#npSeek").max = s.duration || 1; $("#npSeek").value = s.position; $("#npPos").textContent = fmt(s.position); }
+  $("#npDur").textContent = fmt(s.duration);
+  if (Date.now() > volBusyUntil) {
+    document.querySelectorAll(".volin").forEach(o => o.value = s.volume);
+    document.querySelectorAll(".voltxt").forEach(o => o.textContent = s.volume);
+  }
+  paintMute();
+  markCurrent();
+}
+async function loadQueue() {
+  QUEUE = await api("api/queue").catch(() => []);
+  $("#npQueue").innerHTML = QUEUE.map((t, i) => `<li data-uri="${esc(t.uri)}"><button data-i="${i}"><span class="n">${i + 1}</span>
+    <span class="tt">${esc(t.title)}<div class="ta">${esc(t.artist)}</div></span></button></li>`).join("");
+  markCurrent();
+}
+function markCurrent() {
+  const uri = STATUS && STATUS.uri;
+  document.querySelectorAll("ol.tracks li").forEach(li => li.classList.toggle("current", !!uri && li.dataset.uri === uri));
+}
+setInterval(() => { if (!document.hidden) poll(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+
+(function start() {
+  loadAlbums().catch(() => {
+    $("#grid").innerHTML = '<div class="empty">Connecting to Sonos…<br><small>Retrying automatically. If this lasts, check that the PC is on and on the same network.</small></div>';
+    setTimeout(start, 5000);
+  });
+})();
+poll();
+</script>
+</body>
+</html>

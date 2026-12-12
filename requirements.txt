@@ -1,0 +1,5 @@
+soco>=0.30
+flask>=3.0
+waitress>=3.0
+mutagen>=1.47
+pillow>=10.0
