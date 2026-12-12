@@ -288,6 +288,57 @@ async function api(path, body) {
 }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
 
+/* ---------- language: French if the browser is set to French, else English ---------- */
+const FR = {
+ "Music": "Musique",
+ "Search albums or artists": "Rechercher un album ou un artiste",
+ "Artists": "Artistes",
+ "Sort": "Trier",
+ "Settings": "Réglages",
+ "Cover size": "Taille des pochettes",
+ "Music library is being indexed… The list will refresh by itself.": "Indexation de la bibliothèque en cours… La liste se mettra à jour toute seule.",
+ "Loading library…": "Chargement de la bibliothèque…",
+ "Nothing playing": "Rien en lecture",
+ "Previous": "Précédent",
+ "Play / pause": "Lecture / pause",
+ "Next": "Suivant",
+ "Mute": "Sourdine",
+ "Equalizer": "Égaliseur",
+ "Close": "Fermer",
+ "Play album": "Lire l'album",
+ "Queue": "File d'attente",
+ "Address for your phone": "Adresse pour le téléphone",
+ "Open it in Safari or Chrome on a phone connected to the same Wi-Fi.": "À ouvrir dans Safari ou Chrome, sur un téléphone connecté au même Wi-Fi.",
+ "Update music library index": "Mettre à jour l'index de la musique",
+ "Do this after adding or retagging albums. The list reloads by itself when Sonos is done.": "À faire après avoir ajouté ou corrigé des albums. La liste se recharge toute seule à la fin.",
+ "Bass": "Graves",
+ "Treble": "Aigus",
+ "Boosts bass and treble at low volume": "Renforce graves et aigus à faible volume",
+ "Reset to flat (0 / 0)": "Remettre à plat (0 / 0)",
+ "No album found.": "Aucun album trouvé.",
+ "Loading…": "Chargement…",
+ "Starting…": "Lancement…",
+ "Could not start playback": "Impossible de lancer la lecture",
+ "Command refused": "Commande refusée",
+ "Volume change refused": "Volume refusé",
+ "Library updated: ": "Bibliothèque à jour : ",
+ "Sonos refused to start indexing": "Indexation refusée par le Sonos",
+ "Setting refused": "Réglage refusé",
+ "Connecting to Sonos…": "Connexion au Sonos en cours…",
+ "Retrying automatically. If this lasts, check that the PC is on and on the same network.": "Nouvel essai automatique. Si ça dure, vérifier que le PC est allumé et sur le même réseau."
+};
+const IS_FR = (navigator.language || "").toLowerCase().startsWith("fr");
+const t = s => (IS_FR && FR[s]) || s;
+function translateDom(root) {
+  if (!IS_FR) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const k = n.nodeValue.trim(); if (FR[k]) n.nodeValue = n.nodeValue.replace(k, FR[k]); }
+  root.querySelectorAll("[placeholder], [aria-label]").forEach(e => ["placeholder", "aria-label"].forEach(a => {
+    const v = e.getAttribute(a); if (v && FR[v]) e.setAttribute(a, FR[v]); }));
+}
+if (IS_FR) { document.documentElement.lang = "fr"; document.title = t(document.title); }
+translateDom(document.body); translateDom($("#eqTpl").content);
+
 /* ---------- library ---------- */
 let ALBUMS = [];
 const sizeIn = $("#size"), sortIn = $("#sort"), qIn = $("#q");
@@ -308,7 +359,7 @@ function render() {
   let list = ALBUMS.filter(a => !q || norm(a.title + " " + a.artist).includes(q));
   list.sort((a, b) => norm(a[key]).localeCompare(norm(b[key])) || norm(a.title).localeCompare(norm(b.title)));
   $("#count").textContent = `${list.length} albums`;
-  if (!list.length) { $("#grid").innerHTML = '<div class="empty">No album found.</div>'; return; }
+  if (!list.length) { $("#grid").innerHTML = `<div class="empty">${t("No album found.")}</div>`; return; }
   let html = "", last = null;
   for (const a of list) {
     let l = norm(a[key])[0] || "#"; if (!/[a-z]/.test(l)) l = "#";
@@ -341,7 +392,7 @@ let CURRENT_ALBUM = null;
 async function openAlbum(id) {
   const a = ALBUMS.find(x => x.id === id); CURRENT_ALBUM = a;
   $("#alArt").src = art(a.art, 800); $("#alTitle").textContent = a.title; $("#alArtist").textContent = a.artist;
-  $("#alTracks").innerHTML = '<li class="count" style="padding:12px 4px">Loading…</li>';
+  $("#alTracks").innerHTML = `<li class="count" style="padding:12px 4px">${t("Loading…")}</li>`;
   openSheet("#albumSheet");
   const tracks = await api("api/tracks?id=" + encodeURIComponent(id));
   $("#alTracks").innerHTML = tracks.map((t, i) => `<li data-uri="${esc(t.uri)}"><button data-i="${i}"><span class="n">${i + 1}</span>
@@ -350,9 +401,9 @@ async function openAlbum(id) {
 }
 async function playAlbum(track) {
   if (!CURRENT_ALBUM) return;
-  toast("Starting…");
+  toast(t("Starting…"));
   try { await api("api/play", { id: CURRENT_ALBUM.id, track }); setTimeout(poll, 600); toast("▶ " + CURRENT_ALBUM.title); }
-  catch (e) { toast("Could not start playback"); }
+  catch (e) { toast(t("Could not start playback")); }
 }
 $("#alPlay").onclick = () => playAlbum(0);
 $("#alTracks").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) playAlbum(+b.dataset.i); };
@@ -362,7 +413,7 @@ document.querySelectorAll("[data-act]").forEach(b => b.onclick = async e => {
   e.stopPropagation();
   const act = b.dataset.act;
   if (act === "toggle" && STATUS) { STATUS.state = STATUS.state === "PLAYING" ? "PAUSED_PLAYBACK" : "PLAYING"; paint(); }
-  try { await api("api/control", { action: act }); } catch (_) { toast("Command refused"); }
+  try { await api("api/control", { action: act }); } catch (_) { toast(t("Command refused")); }
   setTimeout(poll, 400);
 });
 $("#barOpen").onclick = () => { loadQueue(); loadEq(); openSheet("#npSheet"); };
@@ -373,7 +424,7 @@ document.querySelectorAll(".volin").forEach(inp => inp.oninput = () => {
   document.querySelectorAll(".voltxt").forEach(o => o.textContent = inp.value);
   if (STATUS) { STATUS.volume = +inp.value; STATUS.mute = false; paintMute(); }
   clearTimeout(volTimer);
-  volTimer = setTimeout(() => api("api/control", { action: "volume", value: +inp.value }).catch(() => toast("Volume change refused")), 120);
+  volTimer = setTimeout(() => api("api/control", { action: "volume", value: +inp.value }).catch(() => toast(t("Volume change refused"))), 120);
 });
 document.querySelectorAll("#barMute, .mutebtn").forEach(b => b.onclick = async e => {
   e.stopPropagation();
@@ -416,11 +467,11 @@ async function watchIndexing() {
   await loadAlbums();
   if (done && done.albums != null) {
     const diff = done.albums - done.before;
-    toast(`Library updated: ${done.albums} albums` + (diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""));
+    toast(t("Library updated: ") + `${done.albums} albums` + (diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""));
   }
 }
 $("#reindex").onclick = async () => {
-  try { await api("api/reindex", {}); } catch (_) { toast("Sonos refused to start indexing"); return; }
+  try { await api("api/reindex", {}); } catch (_) { toast(t("Sonos refused to start indexing")); return; }
   idxStart = Date.now(); idxSeen = false; showIdx(true); history.back(); watchIndexing();
 };
 // Indexing already running when the page opens (started from the Sonos app, for example)?
@@ -438,7 +489,7 @@ function paintEq(e) {
 }
 async function loadEq() { try { paintEq(await api("api/eq")); } catch (_) {} }
 async function sendEq(body) {
-  try { paintEq(await api("api/eq", body)); } catch (_) { toast("Setting refused"); loadEq(); }
+  try { paintEq(await api("api/eq", body)); } catch (_) { toast(t("Setting refused")); loadEq(); }
 }
 document.querySelectorAll(".eqin").forEach(inp => inp.oninput = () => {
   const k = inp.dataset.k, v = +inp.value;
@@ -472,7 +523,7 @@ function paint() {
     $("#barArt").src = src; $("#barArt").dataset.u = s.uri; $("#npArt").src = art(s.uri, 800);
     if ($("#npSheet").classList.contains("open")) loadQueue();
   }
-  $("#barTitle").textContent = s.title || "Nothing playing"; $("#barArtist").textContent = s.title ? s.artist : s.room;
+  $("#barTitle").textContent = s.title || t("Nothing playing"); $("#barArtist").textContent = s.title ? s.artist : s.room;
   $("#npTitle").textContent = s.title; $("#npArtist").textContent = s.artist; $("#npAlbum").textContent = s.album;
   $("#npRoom").textContent = s.room;
   $("#barProg").style.width = s.duration ? (100 * s.position / s.duration) + "%" : "0";
@@ -500,7 +551,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) poll
 
 (function start() {
   loadAlbums().catch(() => {
-    $("#grid").innerHTML = '<div class="empty">Connecting to Sonos…<br><small>Retrying automatically. If this lasts, check that the PC is on and on the same network.</small></div>';
+    $("#grid").innerHTML = `<div class="empty">${t("Connecting to Sonos…")}<br><small>${t("Retrying automatically. If this lasts, check that the PC is on and on the same network.")}</small></div>`;
     setTimeout(start, 5000);
   });
 })();

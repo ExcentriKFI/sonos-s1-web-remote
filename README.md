@@ -15,6 +15,7 @@ Not affiliated with or endorsed by Sonos. It uses the open-source [SoCo](https:/
 - **Now Playing**: position slider, queue (tap to jump)
 - **EQ**: bass, treble, loudness
 - **Update music library index** button: a banner follows the Sonos indexing and the album list reloads when done
+- Interface in **English or French**, chosen automatically from the phone's or browser's language
 
 ## How it works
 
