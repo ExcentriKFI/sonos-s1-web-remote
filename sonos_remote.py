@@ -8,7 +8,9 @@ Settings: edit the SETTINGS block below, or set the matching environment variabl
 """
 import hashlib
 import io
+import json
 import os
+import re
 import socket
 import sys
 import threading
@@ -20,10 +22,13 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 from mutagen import File as MFile
 from mutagen.flac import FLAC
 from PIL import Image
+from soco.data_structures import DidlMusicTrack, DidlResource
+
+from library import TYPES, Library
 
 # ---------------------------------------------------------------- SETTINGS
 # Folder on THIS PC that you shared with Sonos (Settings > Manage Music Library in the S1 app).
-# Used only to read album covers. Example: r"D:\Music"
+# The album list, the tags and the covers are read from it. Example: r"D:\Music"
 MUSIC_ROOT = os.environ.get("SONOS_MUSIC_ROOT", r"D:\Music")
 # Optional: IP address of one Sonos player, used if automatic discovery fails. Example: "192.168.1.50"
 SONOS_IP = os.environ.get("SONOS_IP", "")
@@ -31,6 +36,9 @@ SONOS_IP = os.environ.get("SONOS_IP", "")
 SONOS_ROOM = os.environ.get("SONOS_ROOM", "")
 # Port of the web page: http://<this-pc>:PORT
 PORT = int(os.environ.get("SONOS_REMOTE_PORT", "8000"))
+# Optional: name of the network share, needed only if you have several and the wrong one is used.
+# Example: "Music" for \\MY-PC\Music. Empty = the share named like MUSIC_ROOT, else the first one.
+SONOS_SHARE = os.environ.get("SONOS_SHARE", "")
 # -------------------------------------------------------------------------
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,8 +47,9 @@ STATIC = os.path.join(HERE, "static")
 os.makedirs(CACHE, exist_ok=True)
 
 app = Flask(__name__, static_folder=None)
-_lock = threading.Lock()
-_state = {"device": None, "albums": None, "by_id": {}, "share_prefix": None}
+_state = {"device": None, "share_prefix": None, "scan": 0.0}
+library = Library(MUSIC_ROOT, os.path.join(CACHE, "library.json"))
+SCAN_EVERY = 10  # seconds between two checks of the music folder (only while a page is open)
 
 
 # ---------------------------------------------------------------- Sonos
@@ -66,29 +75,47 @@ def device():
 
 
 def share_prefix():
-    """'x-file-cifs://PC/Share/' : how Sonos addresses files of the (first) library share."""
+    """'x-file-cifs://PC/Share/' : how Sonos addresses the files of the library share."""
     if _state["share_prefix"] is None:
         shares = device().music_library.list_library_shares()
-        share = shares[0] if shares else ""
-        _state["share_prefix"] = "x-file-cifs:" + share.rstrip("/") + "/"
+        if not shares:
+            raise RuntimeError("no music library folder is set up in the Sonos app")
+        wanted = (SONOS_SHARE or os.path.basename(os.path.normpath(MUSIC_ROOT))).lower()
+        named = [x for x in shares if x.rstrip("/").split("/")[-1].lower() == wanted]
+        _state["share_prefix"] = "x-file-cifs:" + (named or shares)[0].rstrip("/") + "/"
     return _state["share_prefix"]
 
 
-def load_albums(force=False):
-    with _lock:
-        if _state["albums"] is not None and not force:
-            return _state["albums"]
-        ml = device().music_library
-        res = ml.get_albums(complete_result=True)
-        albums, by_id = [], {}
-        for a in res:
-            art = a.album_art_uri or ""
-            u = urllib.parse.parse_qs(urllib.parse.urlparse(art).query).get("u", [""])[0]
-            item = {"id": a.item_id, "title": a.title or "", "artist": getattr(a, "creator", "") or "", "art": u}
-            albums.append(item)
-            by_id[a.item_id] = a
-        _state["albums"], _state["by_id"] = albums, by_id
-        return albums
+def track_uri(rel):
+    """Sonos address of a file, written the way Sonos itself writes it (lowercase %xx codes)."""
+    quoted = urllib.parse.quote(rel, safe="/'(),!+", errors="replace")
+    return share_prefix() + re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), quoted)
+
+
+def scan(force=False):
+    """Look for added, changed or removed albums (only changed files are read again)."""
+    if not force and time.time() - _state["scan"] < SCAN_EVERY:
+        return
+    _state["scan"] = time.time()
+    try:
+        library.refresh()
+    except OSError as e:
+        print(f"Music folder not readable ({e}): previous list kept.")
+
+
+def load_albums():
+    scan()
+    return [{"id": a["id"], "title": a["title"], "artist": a["artist"], "genre": a["genre"],
+             "art": track_uri(a["tracks"][0]["rel"]), "artv": str(a["cover"])} for a in library.albums]
+
+
+def didl(album, track):
+    """Description of a track for the Sonos queue: it plays even if the file is not in the Sonos index."""
+    uri = track_uri(track["rel"])
+    mime = TYPES[os.path.splitext(track["rel"])[1].lower()]
+    return DidlMusicTrack(title=track["title"], parent_id="A:TRACKS", item_id="S:" + uri[len("x-file-cifs:"):],
+                          resources=[DidlResource(uri=uri, protocol_info=f"x-file-cifs:*:{mime}:*")],
+                          creator=track["artist"] or album["artist"], album=album["title"])
 
 
 # ---------------------------------------------------------------- covers
@@ -137,7 +164,14 @@ def art():
     path = local_path(uri)
     if not path:
         abort(404)
-    key = hashlib.sha1(f"{os.path.dirname(path)}|{size}".encode("utf-8")).hexdigest()
+    folder = os.path.dirname(path)
+    try:  # a replaced cover has a new date, hence a new key: the old copy is no longer used
+        dates = [os.path.getmtime(os.path.join(folder, f)) for f in os.listdir(folder) if f.lower().endswith((".jpg", ".jpeg", ".png"))]
+        date = max(dates) if dates else os.path.getmtime(path)
+    except OSError:
+        abort(404)
+    key = hashlib.sha1(f"{folder}|{size}|{date}".encode("utf-8", "surrogatepass")).hexdigest()
+    max_age = 7 * 86400 if request.args.get("v") else 0  # no date in the address: always check again
     cached = os.path.join(CACHE, key + ".jpg")
     if not os.path.exists(cached):
         data = cover_bytes(path)
@@ -150,36 +184,50 @@ def art():
         if side > size:
             im = im.resize((size, size), Image.LANCZOS)
         im.save(cached, "JPEG", quality=86)
-    return send_file(cached, mimetype="image/jpeg", max_age=7 * 86400)
+    return send_file(cached, mimetype="image/jpeg", max_age=max_age)
 
 
 # ---------------------------------------------------------------- API
 @app.get("/api/albums")
 def api_albums():
-    return jsonify(load_albums(force=request.args.get("refresh") == "1"))
+    scan(force=request.args.get("refresh") == "1")
+    version = library.version  # read before the list: at worst, the page reloads once more than needed
+    r = jsonify(load_albums())
+    r.headers["X-Library"] = version
+    return r
+
+
+@app.get("/api/categories")
+def api_categories():
+    """Optional categories.json: {"Family": ["Genre", ...], ...}. Without it, the page shows one button per genre."""
+    try:
+        with open(os.path.join(HERE, "categories.json"), encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        return jsonify([[str(k), [str(g) for g in v]] for k, v in data.items()])
+    except FileNotFoundError:
+        return jsonify([])
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        print(f"categories.json ignored ({e})")
+        return jsonify([])
 
 
 @app.get("/api/tracks")
 def api_tracks():
-    load_albums()
-    album = _state["by_id"].get(request.args.get("id", ""))
+    album = library.by_id.get(request.args.get("id", ""))
     if album is None:
         abort(404)
-    tracks = device().music_library.browse(album, max_items=1000)
-    return jsonify([{"title": t.title, "artist": getattr(t, "creator", "") or "",
-                     "uri": t.resources[0].uri if t.resources else ""} for t in tracks])
+    return jsonify([{"title": t["title"], "artist": t["artist"], "uri": track_uri(t["rel"])} for t in album["tracks"]])
 
 
 @app.post("/api/play")
 def api_play():
     body = request.get_json(force=True)
-    load_albums()
-    album = _state["by_id"].get(body.get("id", ""))
+    album = library.by_id.get(body.get("id", ""))
     if album is None:
         abort(404)
     d = device()
     d.clear_queue()
-    d.add_to_queue(album)
+    d.add_multiple_to_queue([didl(album, t) for t in album["tracks"]])
     d.play_from_queue(int(body.get("track", 0)))
     return jsonify(ok=True)
 
@@ -223,6 +271,7 @@ def to_s(hms):
 
 @app.get("/api/status")
 def api_status():
+    scan()
     d = device()
     t = d.get_current_track_info()
     state = d.get_current_transport_info()["current_transport_state"]
@@ -231,6 +280,7 @@ def api_status():
         "title": t.get("title", ""), "artist": t.get("artist", ""), "album": t.get("album", ""),
         "uri": t.get("uri", ""), "position": to_s(t.get("position")), "duration": to_s(t.get("duration")),
         "index": int(t.get("playlist_position") or 1) - 1,
+        "library": library.version,  # the page reloads the list when this changes
     })
 
 
@@ -241,22 +291,13 @@ def api_queue():
                      "uri": i.resources[0].uri if i.resources else ""} for i in q])
 
 
-@app.post("/api/reindex")
-def api_reindex():
-    device().music_library.start_library_update()
-    return jsonify(ok=True)
-
-
-@app.get("/api/indexing")
-def api_indexing():
-    """Is Sonos indexing? When it is done, reload the album list and return the new total."""
-    updating = device().music_library.library_updating
-    out = {"updating": updating}
-    if not updating and request.args.get("reload") == "1":
-        before = len(_state["albums"] or [])
-        out["albums"] = len(load_albums(force=True))
-        out["before"] = before
-    return jsonify(out)
+@app.post("/api/refresh")
+def api_refresh():
+    """"Look for new albums" button: check the folder right now (the Sonos index is not touched)."""
+    before = {a["id"] for a in library.albums}
+    scan(force=True)
+    return jsonify(total=len(library.albums), pending=library.pending,
+                   new=[a["title"] for a in library.albums if a["id"] not in before])
 
 
 @app.get("/api/eq")
@@ -311,7 +352,7 @@ def warm_up():
     """Connect to Sonos in the background; retry while the network is not ready
     (at Windows start-up, Wi-Fi may come up after this app)."""
     if not os.path.isdir(MUSIC_ROOT):
-        print(f"WARNING: MUSIC_ROOT not found: {MUSIC_ROOT} - album covers will not show.")
+        print(f"WARNING: MUSIC_ROOT not found: {MUSIC_ROOT} - set it at the top of sonos_remote.py.")
     while True:
         try:
             d = device()

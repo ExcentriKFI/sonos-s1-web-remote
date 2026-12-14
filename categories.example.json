@@ -1,0 +1,6 @@
+{
+  "Classical": ["Baroque", "Opera", "Orchestral", "Piano"],
+  "Jazz & Blues": ["Jazz", "Blues", "Soul"],
+  "Pop & Rock": ["Pop", "Rock", "Folk", "Electronic"],
+  "World": ["Celtic", "Latin", "African"]
+}

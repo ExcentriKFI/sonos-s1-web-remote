@@ -36,7 +36,18 @@
   .search { margin-top: 10px; display: flex; gap: 8px; }
   .search input { flex: 1; min-width: 0; background: var(--panel); border: 0; color: var(--text);
     border-radius: 10px; padding: 10px 12px; font-size: 16px; outline: none; }
-  .search select { background: var(--panel); color: var(--text); border: 0; border-radius: 10px; padding: 0 10px; font-size: 14px; }
+  .sort { display: flex; gap: 8px; margin-top: 10px; }
+  .sort button { flex: 1; background: var(--panel); border-radius: 10px; padding: 11px 0; font-size: 16px; font-weight: 600; }
+  .sort button[aria-pressed="true"] { background: var(--accent); color: #111; }
+  .cats { display: none; gap: 8px; margin: 10px -14px 0; padding: 0 14px; overflow-x: auto; scrollbar-width: none; }
+  .cats::-webkit-scrollbar { display: none; }
+  .cats.on { display: flex; }
+  .cats button { flex: none; background: var(--panel); padding: 9px 15px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
+  .cats button[aria-pressed="true"] { background: var(--accent); color: #111; font-weight: 700; }
+  .subs { margin-top: 8px; }
+  .subs button { background: none; border: 1px solid #3a3a3c; padding: 7px 12px; font-size: 13px; }
+  .subs button[aria-pressed="true"] { border-color: var(--accent); }
+  .subs small { opacity: .6; margin-left: 3px; font-size: 12px; }
   .sizer { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
   .sizer input { flex: 1; accent-color: var(--accent); }
 
@@ -44,7 +55,7 @@
   main { padding: 6px 14px calc(var(--bar-h) + var(--safe-b) + 24px); }
   .letter { grid-column: 1 / -1; font-weight: 700; color: var(--accent); margin: 14px 0 0; font-size: 18px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size), 1fr)); gap: 18px 14px; }
-  .card { text-align: left; padding: 0; min-width: 0; }
+  .card { text-align: left; padding: 0; min-width: 0; align-self: start; }  /* top of the cell, even without an artist name */
   .card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--panel);
     display: block; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   .card:active img { transform: scale(.97); }
@@ -123,14 +134,9 @@
     background: #333; padding: 10px 16px; border-radius: 20px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
 
-  /* ---------- indexing ---------- */
-  .idx { display: none; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
-    background: rgba(242,179,61,.14); color: var(--accent); font-size: 14px; }
-  .idx.on { display: flex; }
-  .spin { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
-    animation: spin .8s linear infinite; flex: none; }
+  #news { margin-left: -6px; color: var(--accent); }
+  #news[disabled] svg { animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  #reindex[disabled] { opacity: .5; }
 
   /* ---------- equalizer ---------- */
   .eq { background: var(--panel); border-radius: 12px; padding: 14px; }
@@ -155,23 +161,27 @@
   <div class="row">
     <h1>Music</h1>
     <span class="count" id="count"></span>
+    <button class="iconbtn" id="news" aria-label="Look for new albums" title="Look for new albums">
+      <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>
+    </button>
     <button class="iconbtn" id="menuBtn" aria-label="Settings">
       <svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
     </button>
   </div>
+  <div class="sort" id="sort" role="group" aria-label="Sort by">
+    <button data-sort="title">Album</button>
+    <button data-sort="artist">Artist</button>
+  </div>
   <div class="search">
     <input id="q" type="search" placeholder="Search albums or artists" autocomplete="off">
-    <select id="sort" aria-label="Sort">
-      <option value="title">Albums</option>
-      <option value="artist">Artists</option>
-    </select>
   </div>
+  <div class="cats" id="cats" role="group" aria-label="Categories"></div>
+  <div class="cats subs" id="subs" role="group" aria-label="Subcategories"></div>
   <div class="sizer">
     <svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
     <input id="size" type="range" min="100" max="340" step="10" aria-label="Cover size">
     <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/></svg>
   </div>
-  <div class="idx" id="idx"><span class="spin"></span><span>Music library is being indexed… The list will refresh by itself.</span></div>
 </header>
 
 <main><div class="grid" id="grid"><div class="empty">Loading library…</div></div></main>
@@ -253,7 +263,6 @@
         <div id="phoneUrl" style="color:var(--accent);font-size:20px;font-weight:700;margin-top:4px;user-select:all">…</div>
         <small style="display:block;color:var(--muted);margin-top:2px">Open it in Safari or Chrome on a phone connected to the same Wi-Fi.</small>
       </div>
-      <button id="reindex">Update music library index<small>Do this after adding or retagging albums. The list reloads by itself when Sonos is done.</small></button>
     </div>
   </div>
 </section>
@@ -276,7 +285,7 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => (s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const art = (u, s = 400) => u ? `art?s=${s}&u=${encodeURIComponent(u)}` : "placeholder.svg";
+const art = (u, s = 400, v = "") => u ? `art?s=${s}&u=${encodeURIComponent(u)}${v && "&v=" + v}` : "placeholder.svg";
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const ICON_PLAY = '<path d="M8 5v14l11-7z"/>', ICON_PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
@@ -286,17 +295,14 @@ async function api(path, body) {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
+function toast(msg) { const b = $("#toast"); b.textContent = msg; b.classList.add("show"); clearTimeout(b._h); b._h = setTimeout(() => b.classList.remove("show"), 2200); }
 
 /* ---------- language: French if the browser is set to French, else English ---------- */
 const FR = {
  "Music": "Musique",
  "Search albums or artists": "Rechercher un album ou un artiste",
- "Artists": "Artistes",
- "Sort": "Trier",
  "Settings": "Réglages",
  "Cover size": "Taille des pochettes",
- "Music library is being indexed… The list will refresh by itself.": "Indexation de la bibliothèque en cours… La liste se mettra à jour toute seule.",
  "Loading library…": "Chargement de la bibliothèque…",
  "Nothing playing": "Rien en lecture",
  "Previous": "Précédent",
@@ -309,8 +315,6 @@ const FR = {
  "Queue": "File d'attente",
  "Address for your phone": "Adresse pour le téléphone",
  "Open it in Safari or Chrome on a phone connected to the same Wi-Fi.": "À ouvrir dans Safari ou Chrome, sur un téléphone connecté au même Wi-Fi.",
- "Update music library index": "Mettre à jour l'index de la musique",
- "Do this after adding or retagging albums. The list reloads by itself when Sonos is done.": "À faire après avoir ajouté ou corrigé des albums. La liste se recharge toute seule à la fin.",
  "Bass": "Graves",
  "Treble": "Aigus",
  "Boosts bass and treble at low volume": "Renforce graves et aigus à faible volume",
@@ -321,11 +325,23 @@ const FR = {
  "Could not start playback": "Impossible de lancer la lecture",
  "Command refused": "Commande refusée",
  "Volume change refused": "Volume refusé",
- "Library updated: ": "Bibliothèque à jour : ",
- "Sonos refused to start indexing": "Indexation refusée par le Sonos",
  "Setting refused": "Réglage refusé",
  "Connecting to Sonos…": "Connexion au Sonos en cours…",
- "Retrying automatically. If this lasts, check that the PC is on and on the same network.": "Nouvel essai automatique. Si ça dure, vérifier que le PC est allumé et sur le même réseau."
+ "Retrying automatically. If this lasts, check that the PC is on and on the same network.": "Nouvel essai automatique. Si ça dure, vérifier que le PC est allumé et sur le même réseau.",
+ "Sort by": "Classer par",
+ "Artist": "Artiste",
+ "Look for new albums": "Chercher les nouveautés",
+ "Categories": "Catégories",
+ "Subcategories": "Sous-catégories",
+ "All": "Tout",
+ "Other": "Autres",
+ "Various Artists": "Artistes divers",
+ "Unknown album": "Album inconnu",
+ " new albums": " nouveaux albums",
+ "New album: ": "Nouvel album : ",
+ "Some files are still being copied: try again in a minute": "Des fichiers sont encore en cours de copie : réessayer dans une minute",
+ "Everything is up to date": "Tout est à jour",
+ "The search did not work": "La recherche n'a pas fonctionné"
 };
 const IS_FR = (navigator.language || "").toLowerCase().startsWith("fr");
 const t = s => (IS_FR && FR[s]) || s;
@@ -333,38 +349,88 @@ function translateDom(root) {
   if (!IS_FR) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
   while ((n = w.nextNode())) { const k = n.nodeValue.trim(); if (FR[k]) n.nodeValue = n.nodeValue.replace(k, FR[k]); }
-  root.querySelectorAll("[placeholder], [aria-label]").forEach(e => ["placeholder", "aria-label"].forEach(a => {
+  root.querySelectorAll("[placeholder], [aria-label], [title]").forEach(e => ["placeholder", "aria-label", "title"].forEach(a => {
     const v = e.getAttribute(a); if (v && FR[v]) e.setAttribute(a, FR[v]); }));
 }
 if (IS_FR) { document.documentElement.lang = "fr"; document.title = t(document.title); }
 translateDom(document.body); translateDom($("#eqTpl").content);
 
 /* ---------- library ---------- */
-let ALBUMS = [];
-const sizeIn = $("#size"), sortIn = $("#sort"), qIn = $("#q");
+let ALBUMS = [], LIBRARY = null;  // LIBRARY: fingerprint of the list on screen
+// Categories: one button per genre found in the files, or families read from the optional categories.json.
+let FAMILIES = [], CATS = [], CAT = "", SUB = "";  // CAT: chosen family ("" = all); SUB: chosen genre ("" = whole family)
+const key = g => norm(g).trim();
+function buildCats() {
+  const seen = new Map();  // normalized genre -> { name, n }
+  for (const a of ALBUMS) if (a.genre) { const k = key(a.genre), e = seen.get(k) || { name: a.genre, n: 0 }; e.n++; seen.set(k, e); }
+  const byCount = [...seen.keys()].sort((x, y) => seen.get(y).n - seen.get(x).n || x.localeCompare(y));
+  const item = k => ({ k, name: seen.get(k).name, n: seen.get(k).n });
+  if (!FAMILIES.length) CATS = byCount.map(k => ({ name: seen.get(k).name, genres: [item(k)] }));
+  else {
+    const used = new Set();
+    CATS = FAMILIES.map(([name, genres]) => ({ name, genres: [...new Set([...genres, name].map(key))]
+      .filter(k => seen.has(k) && !used.has(k) && used.add(k)).map(item) })).filter(c => c.genres.length);
+    const rest = byCount.filter(k => !used.has(k)).map(item);
+    if (rest.length) CATS.push({ name: t("Other"), genres: rest });
+  }
+}
+const chosen = () => CATS.find(c => c.name === CAT);
+const inCat = a => { const c = chosen(); return !c || (SUB ? key(a.genre) === SUB : c.genres.some(g => g.k === key(a.genre))); };
+function paintCats() {
+  const c = chosen(); if (!c) CAT = "";
+  const subs = c && c.genres.length > 1 ? c.genres : []; if (!subs.some(g => g.k === SUB)) SUB = "";
+  $("#cats").classList.toggle("on", CATS.length > 1);
+  $("#cats").innerHTML = [["", t("All")], ...CATS.map(x => [x.name, x.name])]
+    .map(([v, name]) => `<button data-c="${esc(v)}" aria-pressed="${v === CAT}">${esc(name)}</button>`).join("");
+  $("#subs").classList.toggle("on", subs.length > 0);
+  $("#subs").innerHTML = subs.map(g => `<button data-g="${esc(g.k)}" aria-pressed="${g.k === SUB}">${esc(g.name)} <small>${g.n}</small></button>`).join("");
+}
+const sizeIn = $("#size"), qIn = $("#q");
 sizeIn.value = localStorage.size || (innerWidth < 600 ? 150 : 200);
-sortIn.value = localStorage.sort || "title";
+let SORT = localStorage.sort === "artist" ? "artist" : "title";
+function paintSort() { document.querySelectorAll("#sort button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sort === SORT))); }
+paintSort();
 const applySize = () => { document.documentElement.style.setProperty("--size", sizeIn.value + "px"); localStorage.size = sizeIn.value; };
 applySize();
 sizeIn.oninput = applySize;
-sortIn.onchange = () => { localStorage.sort = sortIn.value; render(); };
+$("#sort").onclick = e => {
+  const b = e.target.closest("button[data-sort]"); if (!b) return;
+  SORT = localStorage.sort = b.dataset.sort; paintSort(); render(); scrollTo(0, 0);
+};
 qIn.oninput = () => render();
+$("#cats").onclick = e => {
+  const b = e.target.closest("button[data-c]"); if (!b) return;
+  const x = $("#cats").scrollLeft; CAT = b.dataset.c; SUB = ""; paintCats();
+  $("#cats").scrollLeft = x; $("#subs").scrollLeft = 0; render(); scrollTo(0, 0);
+};
+$("#subs").onclick = e => {  // tapping the chosen one again goes back to the whole family
+  const b = e.target.closest("button[data-g]"); if (!b) return;
+  const x = $("#subs").scrollLeft; SUB = SUB === b.dataset.g ? "" : b.dataset.g; paintCats();
+  $("#subs").scrollLeft = x; render(); scrollTo(0, 0);
+};
 
 async function loadAlbums(refresh) {
-  ALBUMS = await api("api/albums" + (refresh ? "?refresh=1" : ""));
-  render();
+  const r = await fetch("api/albums" + (refresh ? "?refresh=1" : ""));
+  if (!r.ok) throw new Error(await r.text());
+  ALBUMS = await r.json(); LIBRARY = r.headers.get("X-Library");
+  for (const a of ALBUMS) { if (a.artist === "Various Artists") a.artist = t(a.artist); if (a.title === "Unknown album") a.title = t(a.title); }
+  FAMILIES = await api("api/categories").catch(() => FAMILIES);
+  buildCats(); paintCats(); render();
 }
+// Sorting: an album without a real artist ("Unknown artist", "Various Artists"...) is filed under its title.
+const NO_ARTIST = /^(|(artiste )?inconnu|unknown( artist)?|(artistes )?divers|various( artists)?)$/;
+const rank = (a, by) => { const v = norm(a[by]).trim(); return by === "artist" && NO_ARTIST.test(v) ? norm(a.title) : v; };
 function render() {
-  const q = norm(qIn.value.trim()), key = sortIn.value;
-  let list = ALBUMS.filter(a => !q || norm(a.title + " " + a.artist).includes(q));
-  list.sort((a, b) => norm(a[key]).localeCompare(norm(b[key])) || norm(a.title).localeCompare(norm(b.title)));
+  const q = norm(qIn.value.trim());
+  let list = ALBUMS.filter(a => inCat(a) && (!q || norm(a.title + " " + a.artist).includes(q)));
+  list.sort((a, b) => rank(a, SORT).localeCompare(rank(b, SORT)) || norm(a.title).localeCompare(norm(b.title)));
   $("#count").textContent = `${list.length} albums`;
   if (!list.length) { $("#grid").innerHTML = `<div class="empty">${t("No album found.")}</div>`; return; }
   let html = "", last = null;
   for (const a of list) {
-    let l = norm(a[key])[0] || "#"; if (!/[a-z]/.test(l)) l = "#";
+    let l = rank(a, SORT)[0] || "#"; if (!/[a-z]/.test(l)) l = "#";
     if (!q && l !== last) { html += `<div class="letter">${l.toUpperCase()}</div>`; last = l; }
-    html += `<button class="card" data-id="${esc(a.id)}"><img loading="lazy" src="${art(a.art)}" alt="">
+    html += `<button class="card" data-id="${esc(a.id)}"><img loading="lazy" src="${art(a.art, 400, a.artv)}" alt="">
       <div class="t">${esc(a.title)}</div><div class="a">${esc(a.artist)}</div></button>`;
   }
   $("#grid").innerHTML = html;
@@ -391,7 +457,7 @@ addEventListener("popstate", () => { STACK.pop(); syncSheets(); });
 let CURRENT_ALBUM = null;
 async function openAlbum(id) {
   const a = ALBUMS.find(x => x.id === id); CURRENT_ALBUM = a;
-  $("#alArt").src = art(a.art, 800); $("#alTitle").textContent = a.title; $("#alArtist").textContent = a.artist;
+  $("#alArt").src = art(a.art, 800, a.artv); $("#alTitle").textContent = a.title; $("#alArtist").textContent = a.artist;
   $("#alTracks").innerHTML = `<li class="count" style="padding:12px 4px">${t("Loading…")}</li>`;
   openSheet("#albumSheet");
   const tracks = await api("api/tracks?id=" + encodeURIComponent(id));
@@ -451,31 +517,17 @@ $("#menuBtn").onclick = () => {
   api("api/info").then(i => $("#phoneUrl").textContent = i.phone_url).catch(() => {});
 };
 
-/* ---------- indexing ---------- */
-let idxTimer = null, idxSeen = false, idxStart = 0;
-function showIdx(on) { $("#idx").classList.toggle("on", on); $("#reindex").disabled = on; }
-async function watchIndexing() {
-  clearTimeout(idxTimer);
-  let r;
-  try { r = await api("api/indexing"); } catch (_) { idxTimer = setTimeout(watchIndexing, 5000); return; }
-  if (r.updating) idxSeen = true;
-  const waited = Date.now() - idxStart;
-  // Sonos can take a few seconds to report that indexing started: wait until seen (or 20 s).
-  if (r.updating || (!idxSeen && waited < 20000)) { showIdx(true); idxTimer = setTimeout(watchIndexing, 3000); return; }
-  const done = await api("api/indexing?reload=1").catch(() => null);
-  showIdx(false); idxSeen = false;
-  await loadAlbums();
-  if (done && done.albums != null) {
-    const diff = done.albums - done.before;
-    toast(t("Library updated: ") + `${done.albums} albums` + (diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""));
-  }
-}
-$("#reindex").onclick = async () => {
-  try { await api("api/reindex", {}); } catch (_) { toast(t("Sonos refused to start indexing")); return; }
-  idxStart = Date.now(); idxSeen = false; showIdx(true); history.back(); watchIndexing();
+/* ---------- look for new albums ---------- */
+$("#news").onclick = async () => {
+  const b = $("#news"); b.disabled = true;
+  try {
+    const [r] = await Promise.all([api("api/refresh", {}), new Promise(f => setTimeout(f, 600))]); await loadAlbums();
+    const n = r.new.length;
+    toast(n ? (n > 1 ? n + t(" new albums") : t("New album: ") + r.new[0])
+      : r.pending ? t("Some files are still being copied: try again in a minute") : t("Everything is up to date"));
+  } catch (_) { toast(t("The search did not work")); }
+  b.disabled = false;
 };
-// Indexing already running when the page opens (started from the Sonos app, for example)?
-api("api/indexing").then(r => { if (r.updating) { idxStart = Date.now(); idxSeen = true; showIdx(true); watchIndexing(); } }).catch(() => {});
 
 /* ---------- equalizer (under the volume: bottom bar and Now Playing) ---------- */
 document.querySelectorAll(".bar-eq, .np-eq").forEach(slot => slot.appendChild($("#eqTpl").content.cloneNode(true)));
@@ -512,7 +564,9 @@ $("#barEqBtn").onclick = e => {
 /* ---------- playback state ---------- */
 let STATUS = null, QUEUE = [];
 async function poll() {
-  try { STATUS = await api("api/status"); paint(); } catch (_) {}
+  try { STATUS = await api("api/status"); paint(); } catch (_) { return; }
+  // Albums added, fixed or removed on the PC: the list reloads by itself.
+  if (LIBRARY !== null && STATUS.library !== LIBRARY) loadAlbums().catch(() => {});
 }
 function paint() {
   const s = STATUS; if (!s) return;
