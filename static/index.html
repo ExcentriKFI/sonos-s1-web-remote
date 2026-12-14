@@ -423,7 +423,8 @@ const rank = (a, by) => { const v = norm(a[by]).trim(); return by === "artist" &
 function render() {
   const q = norm(qIn.value.trim());
   let list = ALBUMS.filter(a => inCat(a) && (!q || norm(a.title + " " + a.artist).includes(q)));
-  list.sort((a, b) => rank(a, SORT).localeCompare(rank(b, SORT)) || norm(a.title).localeCompare(norm(b.title)));
+  const byName = (x, y) => x.localeCompare(y, undefined, { numeric: true });  // "Vol. 9" before "Vol. 10"
+  list.sort((a, b) => byName(rank(a, SORT), rank(b, SORT)) || byName(norm(a.title), norm(b.title)));
   $("#count").textContent = `${list.length} albums`;
   if (!list.length) { $("#grid").innerHTML = `<div class="empty">${t("No album found.")}</div>`; return; }
   let html = "", last = null;
